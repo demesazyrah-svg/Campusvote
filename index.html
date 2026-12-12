@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CampusVote</title>
+<meta name="claude:search" content="CampusVote is a student election voting website written in simple, commented code. Voters log in, pick candidates and get a SHA-256 receipt code they can verify against a hash-chained ledger. Student Admin, Main Admin and School accounts approve admins, open and close voting, release results, and suspend admins after two strikes. English and Tagalog toggle. Similar to an online ballot or e-voting demo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1d2230;--muted:#667085;--accent:#4f46e5;--accent-text:#fff;--line:#e3e6ef;--green:#16794c;--red:#b42318;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141c;--card:#1b1e29;--text:#eef0f6;--muted:#9aa3b5;--accent:#8b85ff;--accent-text:#12141c;--line:#2b3040;--green:#4ade80;--red:#f87171}}
+:root[data-theme="dark"]{--bg:#12141c;--card:#1b1e29;--text:#eef0f6;--muted:#9aa3b5;--accent:#8b85ff;--accent-text:#12141c;--line:#2b3040;--green:#4ade80;--red:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;max-width:560px;margin:0 auto}
+h1{font-size:20px;margin:0}
+main{max-width:560px;margin:0 auto;padding:0 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;color:var(--muted)}
+label{display:block;font-weight:600;margin:12px 0 6px}
+input[type=text],input[type=password]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:16px}
+button{font:inherit;cursor:pointer}
+.btn{width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-text);font-weight:700}
+.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px}
+.opt{display:flex;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;margin-top:8px;font-weight:500}
+.opt input{accent-color:var(--accent);width:18px;height:18px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.red{color:var(--red);font-weight:600}
+.green{color:var(--green);font-weight:700}
+.note{font-size:13px;color:var(--muted)}
+code{display:block;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1 style="display:flex;align-items:center;gap:8px"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 2 21 7l-9 5-9-5z" fill="#60a5fa"/><path d="M3 7l9 5v10l-9-5z" fill="#1d4ed8"/><path d="M21 7l-9 5v10l9-5z" fill="#2563eb"/></svg>CampusVote</h1>
+  <div><button class="small" id="modeBtn" onclick="toggleMode()"></button> <button class="small" id="langBtn" onclick="toggleLang()"></button></div>
+</header>
+<main id="app"></main>
+
+<script>
+// ============ 1. TEXT (English and Tagalog) ============
+// A dictionary of every word shown on screen. t("key") looks up the current language.
+var words = {
+  en: {
+    loginTitle: "Voter Login", loginHelp: "Enter your student details to get your ballot.",
+    studentId: "Student number", fullName: "Full name", getBallot: "Get my ballot",
+    fillAll: "Please fill in all fields.",
+    notOnList: "Student number is not on the official list (230201 to 230299).",
+    notOpen: "Voting is not open right now.", alreadyVoted: "You have already voted. One student, one vote.",
+    hello: "Hello", chooseOne: "Choose one candidate for each position.", abstain: "Abstain",
+    reviewBtn: "Review ballot", chooseAll: "Please choose for every position.",
+    reviewTitle: "Review your choices", cannotChange: "You cannot change your vote after submitting.",
+    back: "Go back", submit: "Submit my vote", recorded: "Vote recorded!",
+    receiptTitle: "Your receipt code (SHA-256)",
+    receiptHelp: "Keep this code. It proves your ballot is in the ledger without showing who you voted for.",
+    total: "Ballots in ledger", finish: "Done",
+    verifyTitle: "Verify a receipt", verifyHelp: "Paste your receipt code to check that your ballot is in the ledger and the chain is intact.",
+    verifyBtn: "Verify", found: "Receipt found in the ledger.", missing: "Receipt NOT found in the ledger.",
+    chainOk: "Chain is intact.", chainBad: "Chain is BROKEN: the ledger was changed.",
+    president: "President", vp: "Vice President", secretary: "Secretary",
+    toAdmin: "Admin", toVoter: "Voter", adminLoginTitle: "Admin Login",
+    username: "Username", password: "Password", logIn: "Log in",
+    wrongLogin: "Wrong username or password.",
+    pending: "Your account is waiting for approval by the Main Admin.", rejected: "Your account was rejected.",
+    suspended: "This account is suspended. Only the school can reinstate it.",
+    registerBtn: "Register as Student Admin", registerHelp: "A Main Admin must approve you before you can log in.",
+    sendBtn: "Send for approval", taken: "That username is already taken.",
+    registered: "Registered! Wait for the Main Admin to approve you.",
+    logOut: "Log out", pendingTitle: "Pending Student Admins", none: "None",
+    approve: "Approve", reject: "Reject", onlyOne: "There is already an active Student Admin.",
+    status: "Election status", st_setup: "Not open yet", st_open: "Voting open", st_closed: "Voting closed",
+    openBtn: "Open voting", closeBtn: "Close voting", reopenBtn: "Reopen voting",
+    releaseBtn: "Release results (Main Admin only)",
+    noReopen: "Voting cannot be reopened after it is closed.",
+    tooEarly: "Results can only be released after voting is closed.",
+    results: "Results", hidden: "Results are hidden until the Main Admin releases them.",
+    logTitle: "Activity log", loggedAs: "Logged in as", strikes: "Strikes",
+    suspendedTitle: "Suspended accounts", reinstate: "Reinstate",
+    adminDemo: "Demo accounts: mainadmin / main123 and school / school123",
+    demoNote: "Demo version: data is saved on this device only."
+  },
+  tl: {
+    loginTitle: "Login ng Botante", loginHelp: "Ilagay ang student details mo para makuha ang balota.",
+    studentId: "Student number", fullName: "Buong pangalan", getBallot: "Kunin ang balota ko",
+    fillAll: "Pakilagay ang lahat ng field.",
+    notOnList: "Wala sa official list ang student number (230201 hanggang 230299).",
+    notOpen: "Hindi bukas ang botohan ngayon.", alreadyVoted: "Nakaboto ka na. Isang estudyante, isang boto.",
+    hello: "Kumusta", chooseOne: "Pumili ng isang kandidato sa bawat posisyon.", abstain: "Hindi boboto",
+    reviewBtn: "Suriin ang balota", chooseAll: "Pumili sa bawat posisyon.",
+    reviewTitle: "Suriin ang mga napili mo", cannotChange: "Hindi mo na mababago ang boto pagkatapos mag-submit.",
+    back: "Bumalik", submit: "I-submit ang boto ko", recorded: "Naitala na ang boto mo!",
+    receiptTitle: "Receipt code mo (SHA-256)",
+    receiptHelp: "I-save ang code na ito. Patunay ito na nasa ledger ang balota mo nang hindi nakikita kung sino ang binoto mo.",
+    total: "Bilang ng balota sa ledger", finish: "Tapos na",
+    verifyTitle: "I-verify ang receipt", verifyHelp: "I-paste ang receipt code mo para tingnan kung nasa ledger ang balota mo at buo ang chain.",
+    verifyBtn: "I-verify", found: "Nahanap ang receipt sa ledger.", missing: "HINDI nahanap ang receipt sa ledger.",
+    chainOk: "Buo ang chain.", chainBad: "SIRA ang chain: may nagbago sa ledger.",
+    president: "Presidente", vp: "Bise Presidente", secretary: "Kalihim",
+    toAdmin: "Admin", toVoter: "Botante", adminLoginTitle: "Login ng Admin",
+    username: "Username", password: "Password", logIn: "Mag-login",
+    wrongLogin: "Mali ang username o password.",
+    pending: "Naghihintay pa ng approval ng Main Admin ang account mo.", rejected: "Na-reject ang account mo.",
+    suspended: "Naka-suspend ang account na ito. Ang school lang ang makakapag-reinstate.",
+    registerBtn: "Mag-register bilang Student Admin", registerHelp: "Kailangan munang aprubahan ng Main Admin bago ka makapag-login.",
+    sendBtn: "Ipadala para ma-approve", taken: "May gumagamit na ng username na iyan.",
+    registered: "Nakarehistro na! Hintayin ang approval ng Main Admin.",
+    logOut: "Mag-logout", pendingTitle: "Naghihintay na Student Admin", none: "Wala",
+    approve: "I-approve", reject: "I-reject", onlyOne: "May aktibong Student Admin na.",
+    status: "Status ng eleksyon", st_setup: "Hindi pa bukas", st_open: "Bukas ang botohan", st_closed: "Sarado ang botohan",
+    openBtn: "Buksan ang botohan", closeBtn: "Isara ang botohan", reopenBtn: "Buksan ulit ang botohan",
+    releaseBtn: "Ilabas ang results (Main Admin lang)",
+    noReopen: "Hindi na maaaring buksan ulit ang botohan kapag sarado na.",
+    tooEarly: "Maaari lang ilabas ang results kapag sarado na ang botohan.",
+    results: "Results", hidden: "Nakatago ang results hanggang ilabas ng Main Admin.",
+    logTitle: "Activity log", loggedAs: "Naka-login bilang", strikes: "Strikes",
+    suspendedTitle: "Mga naka-suspend na account", reinstate: "I-reinstate",
+    adminDemo: "Demo accounts: mainadmin / main123 at school / school123",
+    demoNote: "Demo version: sa device na ito lang naka-save ang data."
+  }
+};
+
+// ============ 2. BASIC DATA ============
+var lang = "en";      // current language
+var screen = "login"; // which screen is showing
+var voter = null;     // the student who is voting
+var admin = null;     // the admin who is logged in
+var picks = {};       // the voter's choices
+var receipt = "";     // receipt code shown after voting
+var message = "";     // error or success message
+var good = false;     // true = message is green, false = red
+var vmsg = "";        // result of "Verify a receipt"
+var vgood = false;
+var reg = { id: "", name: "", user: "" }; // keeps the register form when the language changes
+
+// Sample candidates. Replace these with the real names.
+var candidates = {
+  president: ["Maria Santos", "Juan Dela Cruz"],
+  vp: ["Ana Reyes", "Pedro Lim"],
+  secretary: ["Liza Cruz", "Mark Bautista"]
+};
+
+// Official student numbers: 230201 up to 230299
+var officialIds = [];
+for (var i = 230201; i <= 230299; i++) {
+  officialIds.push(String(i));
+}
+
+// ============ 3. SMALL HELPER FUNCTIONS ============
+function t(key) { return words[lang][key]; }
+
+function say(text, ok) { message = text; good = (ok === true); }
+function msgBox() { return '<div class="' + (good ? "green" : "red") + '">' + message + '</div>'; }
+
+// Make text safe before putting it on the page
+function safe(text) {
+  return String(text).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
+}
+
+// Save and load data in the browser
+var backup = {};
+function getData(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) || fallback; }
+  catch (e) { return backup[key] || fallback; }
+}
+function saveData(key, value) {
+  backup[key] = value;
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+
+// Turn any text into a SHA-256 code (a one-way fingerprint)
+async function makeHash(text) {
+  var bytes = new TextEncoder().encode(text);
+  var buffer = await crypto.subtle.digest("SHA-256", bytes);
+  var codes = Array.from(new Uint8Array(buffer));
+  return codes.map(function (n) { return n.toString(16).padStart(2, "0"); }).join("");
+}
+
+// A random code (used so two identical ballots never give the same hash)
+function randomCode() {
+  var bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes).map(function (n) { return n.toString(16).padStart(2, "0"); }).join("");
+}
+
+// Write one line in the activity log (keeps the last 8)
+function addLog(text) {
+  var log = getData("cv2_log", []);
+  log.unshift(new Date().toLocaleTimeString() + " " + text);
+  saveData("cv2_log", log.slice(0, 8));
+}
+function getAccounts() { return getData("cv2_accounts", []); }
+function getElection() { return getData("cv2_election", { status: "setup", released: false }); }
+function findAccount(user) {
+  var list = getAccounts();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].user === user) { return list[i]; }
+  }
+  return null;
+}
+
+// Create the Main Admin and School accounts the first time
+async function setup() {
+  var list = getAccounts();
+  if (!findAccount("mainadmin")) {
+    list.push({ user: "mainadmin", pass: await makeHash("main123"), role: "main", name: "Main Admin", id: "", status: "active", strikes: 0 });
+  }
+  if (!findAccount("school")) {
+    list.push({ user: "school", pass: await makeHash("school123"), role: "school", name: "School", id: "", status: "active", strikes: 0 });
+  }
+  saveData("cv2_accounts", list);
+}
+
+// Give an admin a strike. At 2 strikes the account is suspended.
+function addStrike(user, reason) {
+  var list = getAccounts();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].user === user) {
+      list[i].strikes += 1;
+      if (list[i].strikes >= 2) { list[i].status = "suspended"; }
+      addLog("STRIKE " + list[i].strikes + "/2 " + list[i].name + ": " + reason);
+    }
+  }
+  saveData("cv2_accounts", list);
+  var me = admin ? findAccount(admin.user) : null;
+  if (me && me.status === "suspended") { admin = null; screen = "adminLogin"; say(t("suspended")); }
+}
+
+function btn(key, action, extra) {
+  return '<button class="btn ' + (extra || "") + '" onclick="' + action + '">' + t(key) + '</button>';
+}
+
+// ============ 4. SCREENS (they only build the page) ============
+function loginPage() {
+  var id = voter ? voter.id : "";
+  var name = voter ? voter.name : "";
+  return '<div class="card"><h2>' + t("loginTitle") + '</h2><p>' + t("loginHelp") + '</p>'
+    + '<label>' + t("studentId") + '</label><input type="text" id="sid" value="' + safe(id) + '">'
+    + '<label>' + t("fullName") + '</label><input type="text" id="sname" value="' + safe(name) + '">'
+    + msgBox() + btn("getBallot", "voterLogin()") + '</div>' + (getElection().released ? verifyCard() : "");
+}
+
+// NEW: anyone can paste a receipt and check the ledger
+function verifyCard() {
+  return '<div class="card"><h2>' + t("verifyTitle") + '</h2><p>' + t("verifyHelp") + '</p>'
+    + '<input type="text" id="vc" autocomplete="off">'
+    + '<div class="' + (vgood ? "green" : "red") + '">' + vmsg + '</div>'
+    + btn("verifyBtn", "verifyReceipt()", "ghost") + '</div>';
+}
+
+function ballotPage() {
+  var html = '<div class="card"><h2>' + t("hello") + ', ' + safe(voter.name) + '</h2><p>' + t("chooseOne") + '</p></div>';
+  for (var pos in candidates) {
+    html += '<div class="card"><h2>' + t(pos) + '</h2>';
+    var options = candidates[pos].concat(["-"]); // "-" means abstain
+    for (var i = 0; i < options.length; i++) {
+      var label = (options[i] === "-") ? t("abstain") : safe(options[i]);
+      var checked = (picks[pos] === options[i]) ? "checked" : "";
+      // we send the number i (not the name), so names with an apostrophe cannot break the button
+      html += '<label class="opt"><input type="radio" name="' + pos + '" ' + checked
+        + ' onclick="choose(\'' + pos + '\',' + i + ')">' + label + '</label>';
+    }
+    html += '</div>';
+  }
+  return html + msgBox() + btn("reviewBtn", "goReview()");
+}
+
+function reviewPage() {
+  var html = '<div class="card"><h2>' + t("reviewTitle") + '</h2><p>' + t("cannotChange") + '</p>';
+  for (var pos in candidates) {
+    var choice = (picks[pos] === "-") ? t("abstain") : safe(picks[pos]);
+    html += '<div class="row"><span>' + t(pos) + '</span><b>' + choice + '</b></div>';
+  }
+  return html + btn("submit", "submitVote()") + btn("back", "goBack()", "ghost") + '</div>';
+}
+
+function donePage() {
+  var count = getData("cv3_ledger", []).length;
+  return '<div class="card"><h2 class="green">✓ ' + t("recorded") + '</h2><p>' + t("receiptHelp") + '</p>'
+    + '<label>' + t("receiptTitle") + '</label><code>' + receipt + '</code>'
+    + '<p style="margin-top:12px">' + t("total") + ': <b>' + count + '</b></p>'
+    + btn("finish", "finish()") + '</div>';
+}
+
+function adminLoginPage() {
+  return '<div class="card"><h2>' + t("adminLoginTitle") + '</h2>'
+    + '<label>' + t("username") + '</label><input type="text" id="au">'
+    + '<label>' + t("password") + '</label><input type="password" id="ap">'
+    + msgBox() + btn("logIn", "adminLogin()") + btn("registerBtn", "goRegister()", "ghost")
+    + '<p class="note" style="margin-top:12px">' + t("adminDemo") + '</p></div>';
+}
+
+function adminRegisterPage() {
+  return '<div class="card"><h2>' + t("registerBtn") + '</h2><p>' + t("registerHelp") + '</p>'
+    + '<label>' + t("studentId") + '</label><input type="text" id="rs" value="' + safe(reg.id) + '">'
+    + '<label>' + t("fullName") + '</label><input type="text" id="rn" value="' + safe(reg.name) + '">'
+    + '<label>' + t("username") + '</label><input type="text" id="ru" value="' + safe(reg.user) + '">'
+    + '<label>' + t("password") + '</label><input type="password" id="rp">'
+    + msgBox() + btn("sendBtn", "adminRegister()") + btn("logIn", "goAdminLogin()", "ghost") + '</div>';
+}
+
+function adminHomePage() {
+  var me = findAccount(admin.user);
+  var html = '<div class="card"><h2>' + t("loggedAs") + ' ' + safe(me.name) + '</h2>';
+  if (me.role !== "school") {
+    html += '<p>' + (me.role === "main" ? "Main Admin" : "Student Admin") + ' · ' + t("strikes") + ': ' + me.strikes + '/2</p>';
+  }
+  html += btn("logOut", "adminLogout()", "ghost") + '</div>';
+  if (me.role === "school") { html += suspendedCard(); }
+  else { html += electionCard(me, getElection()); }
+  return html + logCard();
+}
+
+function electionCard(me, election) {
+  var html = '<div class="card"><h2>' + t("status") + '</h2><p>' + t("st_" + election.status) + '</p>' + msgBox();
+  if (me.role === "student" && election.status === "setup") { html += btn("openBtn", "openVoting()"); }
+  if (me.role === "student" && election.status === "open") { html += btn("closeBtn", "closeVoting()"); }
+  if (me.role === "student" && election.status === "closed") { html += btn("reopenBtn", "reopenVoting()", "ghost"); }
+  if (me.role === "main" && !election.released) { html += btn("releaseBtn", "releaseResults()"); }
+  html += '</div>';
+  if (me.role === "main") { html += pendingCard(); }
+  return html + resultsCard(election);
+}
+
+function pendingCard() {
+  var html = '<div class="card"><h2>' + t("pendingTitle") + '</h2>';
+  var list = getAccounts();
+  var found = false;
+  for (var i = 0; i < list.length; i++) {
+    var a = list[i];
+    if (a.status !== "pending") { continue; }
+    found = true;
+    var mark = (officialIds.indexOf(a.id) < 0) ? "⚠️" : "✓";
+    html += '<div class="row"><span>' + mark + ' ' + safe(a.name) + ' (' + safe(a.id) + ')</span><span>'
+      + '<button class="small" onclick="decide(\'' + a.user + '\',true)">' + t("approve") + '</button> '
+      + '<button class="small" onclick="decide(\'' + a.user + '\',false)">' + t("reject") + '</button></span></div>';
+  }
+  if (!found) { html += '<p>' + t("none") + '</p>'; }
+  return html + '</div>';
+}
+
+function resultsCard(election) {
+  var html = '<div class="card"><h2>' + t("results") + '</h2>';
+  if (!election.released) { return html + '<p>' + t("hidden") + '</p></div>'; }
+  var ledger = getData("cv3_ledger", []);
+  for (var pos in candidates) {
+    html += '<div class="row"><b>' + t(pos) + '</b></div>';
+    var options = candidates[pos].concat(["-"]);
+    for (var i = 0; i < options.length; i++) {
+      var count = 0;
+      for (var j = 0; j < ledger.length; j++) {
+        if (ledger[j].choices[pos] === options[i]) { count++; }
+      }
+      var label = (options[i] === "-") ? t("abstain") : safe(options[i]);
+      html += '<div class="row"><span>' + label + '</span><b>' + count + '</b></div>';
+    }
+  }
+  return html + '</div>';
+}
+
+function suspendedCard() {
+  var html = '<div class="card"><h2>' + t("suspendedTitle") + '</h2>';
+  var list = getAccounts();
+  var found = false;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].status === "suspended") {
+      found = true;
+      html += '<div class="row"><span>' + safe(list[i].name) + '</span>'
+        + '<button class="small" onclick="reinstate(\'' + list[i].user + '\')">' + t("reinstate") + '</button></div>';
+    }
+  }
+  if (!found) { html += '<p>' + t("none") + '</p>'; }
+  return html + '</div>';
+}
+
+function logCard() {
+  var html = '<div class="card"><h2>' + t("logTitle") + '</h2>';
+  var log = getData("cv2_log", []);
+  for (var i = 0; i < log.length; i++) { html += '<div class="row note">' + safe(log[i]) + '</div>'; }
+  return html + '</div>';
+}
+
+function render() {
+  document.documentElement.lang = (lang === "en") ? "en" : "fil";
+  document.getElementById("langBtn").textContent = (lang === "en") ? "Tagalog" : "English";
+  document.getElementById("modeBtn").textContent = (screen.indexOf("admin") === 0) ? t("toVoter") : t("toAdmin");
+  var html = "";
+  if (screen === "login") { html = loginPage(); }
+  if (screen === "ballot") { html = ballotPage(); }
+  if (screen === "review") { html = reviewPage(); }
+  if (screen === "done") { html = donePage(); }
+  if (screen === "adminLogin") { html = adminLoginPage(); }
+  if (screen === "adminRegister") { html = adminRegisterPage(); }
+  if (screen === "adminHome") { html = adminHomePage(); }
+  document.getElementById("app").innerHTML = html + '<p class="note">' + t("demoNote") + '</p>';
+}
+
+// ============ 5. VOTER ACTIONS ============
+// The voter list and the ballot ledger are kept apart on purpose:
+//  - cv3_voted holds only hashes of student IDs, inserted in RANDOM positions,
+//    so the order cannot be matched to the ballots.
+//  - cv3_ledger holds the ballots with NO student information at all.
+async function voterLogin() {
+  var id = document.getElementById("sid").value.trim();
+  var name = document.getElementById("sname").value.trim();
+  say("");
+  if (!id || !name) { say(t("fillAll")); return render(); }
+  if (officialIds.indexOf(id) < 0) { say(t("notOnList")); return render(); }
+  if (getElection().status !== "open") { say(t("notOpen")); return render(); }
+  voter = { id: id, name: name };
+  var voterHash = await makeHash("campusvote:" + id);
+  if (getData("cv3_voted", []).indexOf(voterHash) >= 0) { say(t("alreadyVoted")); return render(); }
+  picks = {};
+  screen = "ballot";
+  render();
+}
+
+function choose(position, index) { picks[position] = candidates[position].concat(["-"])[index]; }
+
+function goReview() {
+  for (var pos in candidates) {
+    if (!picks[pos]) { say(t("chooseAll")); return render(); }
+  }
+  say("");
+  screen = "review";
+  render();
+}
+
+function goBack() { screen = "ballot"; render(); }
+
+async function submitVote() {
+  if (getElection().status !== "open") { screen = "login"; say(t("notOpen")); return render(); }
+  var voterHash = await makeHash("campusvote:" + voter.id);
+  var voted = getData("cv3_voted", []);
+  if (voted.indexOf(voterHash) >= 0) { screen = "login"; say(t("alreadyVoted")); return render(); }
+
+  // Each ballot stores the hash of the ballot before it (the chain).
+  // The hash uses a random nonce and NO voter data, so a ballot cannot be traced to a student.
+  var ledger = getData("cv3_ledger", []);
+  var previous = ledger.length ? ledger[ledger.length - 1].hash : "0";
+  var time = new Date().toISOString();
+  var nonce = randomCode();
+  var hash = await makeHash(JSON.stringify({ choices: picks, time: time, previous: previous, nonce: nonce }));
+
+  ledger.push({ hash: hash, previous: previous, time: time, nonce: nonce, choices: picks });
+  voted.splice(Math.floor(Math.random() * (voted.length + 1)), 0, voterHash); // random position
+  saveData("cv3_ledger", ledger);
+  saveData("cv3_voted", voted);
+  receipt = hash;
+  screen = "done";
+  render();
+}
+
+// NEW: check that a receipt is in the ledger and that no ballot was changed
+async function verifyReceipt() {
+  var code = document.getElementById("vc").value.trim().toLowerCase();
+  var ledger = getData("cv3_ledger", []);
+  var found = false;
+  var intact = true;
+  var previous = "0";
+  for (var i = 0; i < ledger.length; i++) {
+    var e = ledger[i];
+    var again = await makeHash(JSON.stringify({ choices: e.choices, time: e.time, previous: previous, nonce: e.nonce }));
+    if (again !== e.hash || e.previous !== previous) { intact = false; }
+    if (e.hash === code) { found = true; }
+    previous = e.hash;
+  }
+  vmsg = (found ? t("found") : t("missing")) + " " + (intact ? t("chainOk") : t("chainBad"));
+  vgood = found && intact;
+  render();
+}
+
+function finish() { voter = null; picks = {}; say(""); screen = "login"; render(); }
+
+// ============ 6. ADMIN ACTIONS ============
+async function adminLogin() {
+  var user = document.getElementById("au").value.trim().toLowerCase();
+  var pass = await makeHash(document.getElementById("ap").value);
+  await setup();
+  var account = findAccount(user);
+  say("");
+  if (!account || account.pass !== pass) { say(t("wrongLogin")); }
+  else if (account.status === "pending") { say(t("pending")); }
+  else if (account.status === "rejected") { say(t("rejected")); }
+  else if (account.status === "suspended") { say(t("suspended")); }
+  else { admin = account; screen = "adminHome"; }
+  render();
+}
+
+async function adminRegister() {
+  var id = document.getElementById("rs").value.trim();
+  var name = document.getElementById("rn").value.trim();
+  var user = document.getElementById("ru").value.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  var pass = document.getElementById("rp").value;
+  say("");
+  if (!id || !name || !user || !pass) { say(t("fillAll")); return render(); }
+  if (findAccount(user)) { say(t("taken")); return render(); }
+  var list = getAccounts();
+  list.push({ user: user, pass: await makeHash(pass), role: "student", name: name, id: id, status: "pending", strikes: 0 });
+  saveData("cv2_accounts", list);
+  addLog("Registration: " + name);
+  reg = { id: "", name: "", user: "" };
+  screen = "adminLogin";
+  say(t("registered"), true);
+  render();
+}
+
+// The Main Admin approves or rejects a Student Admin
+function decide(user, yes) {
+  say("");
+  var list = getAccounts();
+  var target = null;
+  var activeStudent = false;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].user === user) { target = list[i]; }
+    if (list[i].role === "student" && list[i].status === "active") { activeStudent = true; }
+  }
+  if (!target) { return render(); }
+  // Rule 1: the ID must be on the official list, or the Main Admin gets a strike
+  if (yes && officialIds.indexOf(target.id) < 0) {
+    say(t("notOnList"));
+    addStrike(admin.user, "tried to approve unofficial ID " + target.id + " (blocked)");
+    return render();
+  }
+  // Rule 2: only one active Student Admin
+  if (yes && activeStudent) { say(t("onlyOne")); return render(); }
+  target.status = yes ? "active" : "rejected";
+  saveData("cv2_accounts", list);
+  addLog((yes ? "Approved: " : "Rejected: ") + target.name);
+  render();
+}
+
+function setStatus(status) {
+  var election = getElection();
+  election.status = status;
+  saveData("cv2_election", election);
+}
+
+function openVoting() { say(""); setStatus("open"); addLog(admin.name + " opened voting"); render(); }
+function closeVoting() { say(""); setStatus("closed"); addLog(admin.name + " closed voting"); render(); }
+
+// Rule 3: voting cannot be reopened, so this button gives a strike
+function reopenVoting() {
+  say(t("noReopen"));
+  addStrike(admin.user, "tried to reopen voting (blocked)");
+  render();
+}
+
+// Rule 4: results can only be released after voting is closed
+function releaseResults() {
+  var election = getElection();
+  say("");
+  if (election.status !== "closed") {
+    say(t("tooEarly"));
+    addStrike(admin.user, "released results early (blocked)");
+    return render();
+  }
+  election.released = true;
+  saveData("cv2_election", election);
+  addLog("Main Admin released results");
+  render();
+}
+
+// Only the School account can bring back a suspended admin
+function reinstate(user) {
+  var list = getAccounts();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].user === user) {
+      list[i].status = "active";
+      list[i].strikes = 0;
+      addLog("School reinstated " + list[i].name);
+    }
+  }
+  saveData("cv2_accounts", list);
+  render();
+}
+
+function goRegister() { say(""); screen = "adminRegister"; render(); }
+function goAdminLogin() { say(""); screen = "adminLogin"; render(); }
+function adminLogout() { admin = null; say(""); screen = "adminLogin"; render(); }
+
+// ============ 7. TOP BUTTONS AND START ============
+// The language button keeps what the person typed (voter form or register form).
+function toggleLang() {
+  var box = document.getElementById("sid");
+  if (box && screen === "login") { voter = { id: box.value, name: document.getElementById("sname").value }; }
+  var rbox = document.getElementById("rs");
+  if (rbox && screen === "adminRegister") {
+    reg = { id: rbox.value, name: document.getElementById("rn").value, user: document.getElementById("ru").value };
+  }
+  vmsg = "";
+  lang = (lang === "en") ? "tl" : "en";
+  render();
+}
+
+function toggleMode() {
+  say("");
+  if (screen.indexOf("admin") === 0) { screen = "login"; }
+  else { screen = admin ? "adminHome" : "adminLogin"; }
+  render();
+}
+
+render();
+setup();
+</script>
+</body>
+</html>
